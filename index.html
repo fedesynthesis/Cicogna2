@@ -2717,11 +2717,14 @@ function docDelOne(id){ return docStore("readwrite").then(st=>new Promise((res,r
 function fmtBytes(n){ n=Number(n)||0; if(n<1024) return n+" B"; if(n<1048576) return Math.round(n/1024)+" KB"; return (n/1048576).toFixed(1)+" MB"; }
 function docIcon(type){ type=type||""; if(type.indexOf("pdf")>-1) return "📄"; if(type.indexOf("image")===0) return "🖼️"; return "📎"; }
 
+/* Documenti inclusi nell'app (file accanto a index.html): sempre presenti, eliminabili */
+const DOCS_INCLUSI=[{"id": "builtin-vaccini", "file": "./vaccini.pdf", "name": "Ciclo vaccinale nuovi nati.pdf", "size": 295496, "at": 2}];
 async function docMergedList(){
   let local=[]; try{ local=await docListAll(); }catch(e){}
   const localIds=new Set(local.map(d=>d.id));
   const rows=local.map(d=>({id:d.id,name:d.name,type:d.type,size:d.size,at:d.at,remote:false}));
   (state.docs||[]).forEach(d=>{ if(!localIds.has(d.id)) rows.push({id:d.id,name:d.name,type:d.type,size:d.size,at:d.at,remote:true,nc:d.nc}); });
+  DOCS_INCLUSI.forEach(d=>{ if(!(state.deleted||{})[d.id]) rows.push({id:d.id,name:d.name,type:"application/pdf",size:d.size,at:d.at,remote:false}); });
   return rows.sort((a,b)=>b.at-a.at);
 }
 async function openDocs(){
@@ -2862,6 +2865,9 @@ async function renderPdf(url, body){
 async function viewDoc(id){
   let d=null; try{ d=await docGetOne(id); }catch(e){}
   let blob = d&&d.blob ? d.blob : null, type = d?d.type:"", name = d?d.name:"documento";
+  const inc=DOCS_INCLUSI.find(x=>x.id===id);
+  if(!blob && inc){ try{ const r=await fetch(inc.file); if(r.ok){ blob=await r.blob(); type="application/pdf"; name=inc.name; } }catch(e){}
+    if(!blob){ toast("Documento non disponibile offline, riprova con la connessione"); return; } }
   const body=document.getElementById("dvBody"), dv=document.getElementById("docview");
   if(!blob){
     // non in cache locale: lo scarico da Storage con i metadati condivisi
