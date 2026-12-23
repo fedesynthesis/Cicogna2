@@ -238,6 +238,13 @@
   .stc.medio{background:#f8eebf;color:#806408}
   .stc.vuoto{background:#d9eedb;color:#2f6f3c}
   .ev .ctxrow .cmp{display:block;margin-top:3px;font-size:11px;font-weight:600;color:#a24d0b}
+  /* contesto (pancia piena/vuota, pannolino) su TUTTE le pesate, non solo la domenica */
+  .ev.wctx{flex-wrap:wrap;row-gap:6px}
+  .ev.wctx:not(.sun) .ctxrow{color:var(--ink-soft)}
+  /* poppate: ml dati nel giorno fino a quella poppata */
+  .ev .txt .mlday{display:block;font-size:12px;color:var(--ink-soft);margin-top:1px}
+  .ev .txt .mlday.tot{color:var(--cat,var(--sage));font-weight:600}
+  .ev .txt .mlday.tot b{font-family:'Quicksand';font-weight:700;font-size:13px}
   .wk{flex:none;font-family:'Quicksand';font-weight:800;font-size:15px;text-align:center;line-height:1.02;
     padding:6px 11px;border-radius:12px;min-width:66px}
   .wk small{display:block;font-family:'Inter',sans-serif;font-weight:700;font-size:9px;
@@ -883,6 +890,7 @@ function renderBebe(){
   const todays=ev.filter(e=>dayKey(e.at)===today);
   const nDiaper=todays.filter(e=>e.type==="diaper").length;
   const nFeed=todays.filter(e=>e.type==="feed").length;
+  const mlOggi=todays.reduce((t,e)=> t+(e.type==="feed" && +e.ml>0 ? +e.ml : 0), 0);
   const nVomit=todays.filter(e=>e.type==="vomit").length;
   const nCord=todays.filter(e=>e.type==="cord").length;
   const nBath=todays.filter(e=>e.type==="bath").length;
@@ -945,7 +953,7 @@ function renderBebe(){
       + (x.k==="weight" ? (w.length? w.length+" pesate · ultima "+fmtDate(w[0].at) : "nessuna pesata")
          : (x.k==="length"||x.k==="foot") ? (x.righe.length? x.righe.length+" misure · ultima "+fmtDate(x.righe[0].at) : "nessuna misura")
          : x.k==="vax" ? (x.righe.length? (function(){ var p=x.righe.filter(e=>e.next&&e.next>=Date.now()).sort((a,b)=>a.next-b.next)[0]; return x.righe.length+" fatt"+(x.righe.length===1?"o":"i")+(p?" · prossimo richiamo "+fmtDate(p.next):""); })() : "nessun vaccino segnato")
-                        : (x.righe.length? x.righe.length+" in tutto · "+(x.oggi||0)+" oggi" : "ancora niente"))
+                        : (x.righe.length? x.righe.length+" in tutto · "+(x.oggi||0)+" oggi"+(x.k==="feed"&&mlOggi?" · "+mlOggi+" ml":"") : "ancora niente"))
       + '</div></div>'
       + '<button class="card-del" id="reordbtn" aria-label="Ordina schede" style="font-size:15px">↕</button>'
       + (x.custom ? '<button class="card-del" data-tabdel="'+x.catId+'" aria-label="Elimina scheda">🗑</button>' : '')
@@ -954,14 +962,14 @@ function renderBebe(){
     if(!x.righe.length){
       h += '<div class="empty" style="padding:26px 16px"><span class="e">🌙</span>Ancora niente qui.<br>Tocca + per aggiungere.</div>';
     } else if(x.k==="weight"){
-      // poppate e cambi in ordine di tempo, per il contesto delle pesate domenicali
+      // poppate e cambi in ordine di tempo, per il contesto di ogni pesata
       const feedsAsc=(state.events||[]).filter(e=>e.type==="feed"&&typeof e.at==="number").sort((a,b)=>a.at-b.at);
       const diapAsc=(state.events||[]).filter(e=>e.type==="diaper"&&typeof e.at==="number").sort((a,b)=>a.at-b.at);
       x.righe.slice(0,40).forEach((it,i)=>{
         const prev=x.righe[i+1];
         const diff=prev ? (it.kg>=prev.kg?"+":"−")+Math.abs(Math.round((it.kg-prev.kg)*1000))+" g" : "prima pesata";
         const isSun = new Date(it.at).getDay()===0;   // domenica = 0
-        let right, ctxH='';
+        let right, ctxH='', ref=null;   // ref = pesata con cui confronto
         if(isSun){
           // incremento rispetto alla DOMENICA precedente (salta le pesate infrasettimanali)
           const dk=dayKey(it.at); let ps=null;
@@ -970,21 +978,26 @@ function renderBebe(){
           if(ps){ const g=Math.round((it.kg-ps.kg)*1000);
             right='<div class="wk '+(g>=0?'up':'down')+'">'+(g>=0?'+':'−')+Math.abs(g)+' g<small>settimana</small></div>';
           } else { right='<div class="wk first">1ª<small>domenica</small></div>'; }
-          // contesto: pancia piena / a metà / vuota + pannolino, e avviso se il confronto è falsato
-          const c=ctxPesata(oraPesata(it), feedsAsc, diapAsc);
-          if(c){
-            const cp = ps ? ctxPesata(oraPesata(ps), feedsAsc, diapAsc) : null;
-            let avviso='';
-            if(cp && (c.stato==="pieno") !== (cp.stato==="pieno"))
-              avviso = c.stato==="pieno" ? '⚠︎ aumento forse gonfiato (oggi pancia piena, domenica scorsa no)'
-                                         : '⚠︎ aumento forse sottostimato (domenica scorsa pancia piena)';
-            ctxH='<div class="ctxrow"><i class="stc '+c.stato+'">'+c.nome+'</i>'+c.quando+' · '+c.pann
-              + (avviso?'<span class="cmp">'+avviso+'</span>':'')+'</div>';
-          }
+          ref=ps;
         } else {
           right='<div class="time">'+diff+'</div>';
+          ref=prev||null;
         }
-        h += '<div class="ev tocca'+(isSun?' sun':'')+'" data-wedit="'+it.id+'"><div class="dot">'+(isSun?'🗓️':'⚖️')+'</div>'
+        // contesto per OGNI pesata: pancia piena / a metà / vuota + pipì/pupù, e avviso se il confronto è falsato
+        const c=ctxPesata(oraPesata(it), feedsAsc, diapAsc);
+        if(c){
+          const cp = ref ? ctxPesata(oraPesata(ref), feedsAsc, diapAsc) : null;
+          let avviso='';
+          if(cp && (c.stato==="pieno") !== (cp.stato==="pieno")){
+            if(isSun) avviso = c.stato==="pieno" ? '⚠︎ aumento forse gonfiato (oggi pancia piena, domenica scorsa no)'
+                                                 : '⚠︎ aumento forse sottostimato (domenica scorsa pancia piena)';
+            else      avviso = c.stato==="pieno" ? '⚠︎ differenza forse gonfiata (ora pancia piena, la pesata prima no)'
+                                                 : '⚠︎ differenza forse sottostimata (la pesata prima a pancia piena)';
+          }
+          ctxH='<div class="ctxrow"><i class="stc '+c.stato+'">'+c.nome+'</i>'+c.quando+' · '+c.pann
+            + (avviso?'<span class="cmp">'+avviso+'</span>':'')+'</div>';
+        }
+        h += '<div class="ev tocca'+(isSun?' sun':'')+(ctxH?' wctx':'')+'" data-wedit="'+it.id+'"><div class="dot">'+(isSun?'🗓️':'⚖️')+'</div>'
           + '<div class="txt"><b>'+fmtKg(it.kg)+' kg</b><span>'+(isSun?'Domenica · ':'')+fmtDate(it.at)+" · "+hhmm(oraPesata(it))+(it.note?" · "+esc(it.note):"")+'</span></div>'
           + right
           + '<button class="del" data-wdel="'+it.id+'">🗑</button>'+ctxH+'</div>';
@@ -992,6 +1005,16 @@ function renderBebe(){
     } else {
       // Albero per MESE (lista già ordinata dal più recente). Ogni mese è un'intestazione
       // apri/chiudi; dentro, gli eventi del mese. Intervalli/‘da adesso’ sull'indice GLOBALE.
+      // Poppate: ml dati nel giorno fino a ogni poppata (in ordine di tempo) e ultima poppata di ogni giorno
+      const mlFin={}, ultimaDelGiorno={};
+      if(x.k==="feed"){
+        let gk=null, cum=0;
+        x.righe.slice().sort((a,b)=>a.at-b.at).forEach(e=>{
+          const dk=dayKey(e.at); if(dk!==gk){ gk=dk; cum=0; }
+          if(+e.ml>0) cum+= +e.ml;
+          mlFin[e.id]=cum; ultimaDelGiorno[dk]=e.id;
+        });
+      }
       const gruppi=[], idxM={};
       x.righe.forEach((e,gi)=>{
         const d=new Date(e.at), mk=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
@@ -1028,6 +1051,12 @@ function renderBebe(){
           let subHTML="";
           if(e.type==="vax"){ const pz=[]; if(e.next) pz.push('<b class="vxnext'+(e.next<Date.now()?" scad":"")+'">🔔 richiamo '+fmtDate(e.next)+'</b>'); if(e.note) pz.push(esc(e.note)); if(pz.length) subHTML='<span>'+pz.join(" · ")+'</span>'; }
           else if(e.note && e.type!=="custom") subHTML='<span>'+esc(e.note)+'</span>';
+          if(e.type==="feed" && mlFin[e.id]>0){
+            const dk=dayKey(e.at);
+            subHTML += (ultimaDelGiorno[dk]===e.id)
+              ? '<span class="mlday tot">'+(dk===today?'Totale di oggi':'Totale del giorno')+': <b>'+mlFin[e.id]+' ml</b></span>'
+              : '<span class="mlday">fin qui nel giorno: '+mlFin[e.id]+' ml</span>';
+          }
           h += '<div class="ev tocca" data-edit="'+e.id+'"><div class="dot">'+dayShort(e.at)+'</div>'
             + '<div class="txt"><b>'+tit+'</b>'+subHTML+'</div>'
             + '<div class="time">'+hhmm(e.at)+daOra+gap+'</div>'
@@ -1111,7 +1140,7 @@ function oraPesata(w){
   }
   return w.at;
 }
-/* Contesto di una pesata (solo domenicali): quanto tempo dopo la FINE dell'ultima
+/* Contesto di una pesata (tutte): quanto tempo dopo la FINE dell'ultima
    poppata e se il pannolino era stato cambiato dopo → per capire se il peso era
    "gonfiato" dalla pancia piena. feeds/diaps già ordinati per ora crescente. */
 function ctxPesata(T, feeds, diaps){
