@@ -707,13 +707,13 @@ function openEvent(type, id, catId){
   const e = id ? state.events.find(x=>x.id===id) : null;
   if(e){
     const d=new Date(e.at);
-    draft={ id:e.id, type:e.type, catId:e.catId||null, kind:e.kind||"pipi", mode:e.mode||"seno", side:e.side||"sx", latte:e.latte||null,
+    draft={ id:e.id, type:e.type, catId:e.catId||null, kind:e.kind||"pipi", mode:e.mode||"seno", side:e.side||"sx", latte:latteDi(e),
             amount:e.amount||null, stato:e.stato||null, dove:e.dove||null, min:e.min||"", ml:e.ml||"", cm:e.cm||"", note:e.note||"",
             desc:e.desc||"", code:e.code||"", next:(e.next?dayKey(e.next):""),
             date: d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"),
             time: String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0") };
   } else {
-    draft={ type:type, catId:catId||null, kind:"pipi", mode:"seno", side:"sx", latte:((state.events||[]).slice().sort((a,b)=>b.at-a.at).find(x=>x.type==="feed"&&x.mode==="biberon"&&x.latte)||{}).latte||null, date:n.date, time:n.time,
+    draft={ type:type, catId:catId||null, kind:"pipi", mode:"seno", side:"sx", latte:latteDi((state.events||[]).slice().sort((a,b)=>b.at-a.at).find(x=>x.type==="feed"&&latteDi(x))), date:n.date, time:n.time,
             stato:(type==="bath"?"totale":null), dove:null, ml:"", cm:"", desc:"", code:"", next:"", note:(catId==="vitd"?"2 gocce":"") };
   }
   renderSheetEvent();
@@ -850,9 +850,19 @@ function renderSheetEvent(){
   };
   s.querySelector("#ecancel").onclick=closeSheet;
 }
+/* Tipo di latte di un biberon. Quelli registrati fino al 23/12/2026 non lo avevano: regola data
+   da Federico = "artificiale" se lo dice la nota, altrimenti materno. Si calcola al volo, senza
+   riscrivere le registrazioni; se una viene modificata e salvata, vale la scelta salvata. */
+const LATTE_DAL=new Date(2026,11,24).getTime();
+function latteDi(e){
+  if(!e || e.mode!=="biberon") return null;
+  if(e.latte) return e.latte;
+  if(!(e.at<LATTE_DAL)) return null;
+  return /artif/i.test(e.note||"") ? "artificiale" : "materno";
+}
 function feedText(e){
   if(e.mode==="seno")    return "Seno"+(e.side==="due"?" · entrambi":e.side==="dx"?" · destro":" · sinistro")+(e.min?" · "+e.min+" min":"");
-  if(e.mode==="biberon") return "Biberon"+(e.latte?" · "+e.latte:"")+(e.ml?" · "+e.ml+" ml":"");
+  if(e.mode==="biberon"){ const l=latteDi(e); return "Biberon"+(l?" · "+l:"")+(e.ml?" · "+e.ml+" ml":""); }
   if(e.mode==="solido")  return "Solido"+(e.note?" · "+e.note:"");
   return "Poppata";   // voce senza dettagli (es. segnata dall'Apple Watch)
 }
