@@ -707,13 +707,13 @@ function openEvent(type, id, catId){
   const e = id ? state.events.find(x=>x.id===id) : null;
   if(e){
     const d=new Date(e.at);
-    draft={ id:e.id, type:e.type, catId:e.catId||null, kind:e.kind||"pipi", mode:e.mode||"seno", side:e.side||"sx",
+    draft={ id:e.id, type:e.type, catId:e.catId||null, kind:e.kind||"pipi", mode:e.mode||"seno", side:e.side||"sx", latte:e.latte||null,
             amount:e.amount||null, stato:e.stato||null, dove:e.dove||null, min:e.min||"", ml:e.ml||"", cm:e.cm||"", note:e.note||"",
             desc:e.desc||"", code:e.code||"", next:(e.next?dayKey(e.next):""),
             date: d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"),
             time: String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0") };
   } else {
-    draft={ type:type, catId:catId||null, kind:"pipi", mode:"seno", side:"sx", date:n.date, time:n.time,
+    draft={ type:type, catId:catId||null, kind:"pipi", mode:"seno", side:"sx", latte:((state.events||[]).slice().sort((a,b)=>b.at-a.at).find(x=>x.type==="feed"&&x.mode==="biberon"&&x.latte)||{}).latte||null, date:n.date, time:n.time,
             stato:(type==="bath"?"totale":null), dove:null, ml:"", cm:"", desc:"", code:"", next:"", note:(catId==="vitd"?"2 gocce":"") };
   }
   renderSheetEvent();
@@ -745,7 +745,10 @@ function renderSheetEvent(){
             + '<button data-s="due" class="'+(f.side==="due"?"on":"")+'">Entrambi</button></div>'
             + '<div class="lbl">Durata</div><div class="fld"><input id="fmin" type="number" inputmode="numeric" placeholder="minuti" value="'+(f.min||"")+'"><span class="u">min</span></div>'
           : f.mode==="biberon"
-          ? '<div class="lbl">Quantità</div><div class="fld"><input id="fml" type="number" inputmode="numeric" placeholder="quanti ml" value="'+(f.ml||"")+'"><span class="u">ml</span></div>'
+          ? '<div class="lbl">Latte</div><div class="opts" id="flatte">'
+            + '<button data-l="materno" class="'+(f.latte==="materno"?"on":"")+'">🤱 Materno</button>'
+            + '<button data-l="artificiale" class="'+(f.latte==="artificiale"?"on":"")+'">🥛 Artificiale</button></div>'
+            + '<div class="lbl">Quantità</div><div class="fld"><input id="fml" type="number" inputmode="numeric" placeholder="quanti ml" value="'+(f.ml||"")+'"><span class="u">ml</span></div>'
           : '<div class="lbl">Cosa</div><div class="fld"><input id="fcosa" type="text" placeholder="es. pappa di verdure" value="'+esc(f.note||"")+'"></div>');
   } else if(f.type==="cord"){
     campi = '<div class="lbl">Come si presenta</div><div class="opts" id="cst">'
@@ -798,6 +801,7 @@ function renderSheetEvent(){
   const keep=()=>{ const d=s.querySelector("#edate"), t=s.querySelector("#etime"); if(d) draft.date=d.value; if(t) draft.time=t.value; };
   const kd=s.querySelector("#dkind");  if(kd) kd.querySelectorAll("button").forEach(b=> b.onclick=()=>{ keep(); draft.kind=b.dataset.k; renderSheetEvent(); });
   const fm=s.querySelector("#fmode");  if(fm) fm.querySelectorAll("button").forEach(b=> b.onclick=()=>{ keep(); draft.mode=b.dataset.m; renderSheetEvent(); });
+  const fl=s.querySelector("#flatte");  if(fl) fl.querySelectorAll("button").forEach(b=> b.onclick=()=>{ keep(); const ml=s.querySelector("#fml"); if(ml) draft.ml=ml.value; draft.latte=b.dataset.l; renderSheetEvent(); });
   const fs=s.querySelector("#fside");  if(fs) fs.querySelectorAll("button").forEach(b=> b.onclick=()=>{ keep(); draft.side=b.dataset.s; renderSheetEvent(); });
   const va=s.querySelector("#vamt");   if(va) va.querySelectorAll("button").forEach(b=> b.onclick=()=>{ keep(); draft.amount=b.dataset.v; renderSheetEvent(); });
   ["#cst","#cst2"].forEach(sel=>{ const g=s.querySelector(sel); if(g) g.querySelectorAll("button").forEach(b=> b.onclick=()=>{ keep(); draft.stato=b.dataset.c; renderSheetEvent(); }); });
@@ -817,6 +821,7 @@ function renderSheetEvent(){
       ev.side=draft.mode==="seno"?draft.side:null;
       ev.min=min?(parseInt(min.value,10)||null):null;
       ev.ml=ml?(parseInt(ml.value,10)||null):null;
+      ev.latte=(draft.mode==="biberon") ? (draft.latte||null) : null;
       if(cosa && cosa.value.trim()) ev.note=cosa.value.trim();
     } else if(draft.type==="cord"){ ev.stato=draft.stato||null; }
     else if(draft.type==="bath"){ ev.stato=draft.stato||"totale"; ev.dove=(ev.stato==="parziale")?(draft.dove||null):null; }
@@ -834,6 +839,7 @@ function renderSheetEvent(){
     if(ev.type==="length" && ev.cm==null){ toast("Scrivi l'altezza in cm"); return; }
     if(ev.type==="foot" && ev.cm==null){ toast("Scrivi la lunghezza del piede in cm"); return; }
     if(ev.type==="vax" && !ev.desc){ toast("Scrivi quale vaccino"); return; }
+    if(!draft.id && ev.type==="feed" && ev.mode==="biberon" && !ev.latte){ toast("Scegli: latte materno o artificiale"); return; }   // solo per le nuove: le vecchie si possono correggere anche senza
     const modifica = !!draft.id;
     if(modifica){ ev.id=draft.id; state.events=state.events.map(x=> x.id===draft.id ? ev : x); }
     else { state.events.unshift(ev); }
@@ -846,7 +852,7 @@ function renderSheetEvent(){
 }
 function feedText(e){
   if(e.mode==="seno")    return "Seno"+(e.side==="due"?" · entrambi":e.side==="dx"?" · destro":" · sinistro")+(e.min?" · "+e.min+" min":"");
-  if(e.mode==="biberon") return "Biberon"+(e.ml?" · "+e.ml+" ml":"");
+  if(e.mode==="biberon") return "Biberon"+(e.latte?" · "+e.latte:"")+(e.ml?" · "+e.ml+" ml":"");
   if(e.mode==="solido")  return "Solido"+(e.note?" · "+e.note:"");
   return "Poppata";   // voce senza dettagli (es. segnata dall'Apple Watch)
 }
